@@ -7,3 +7,15 @@ services:
       - 'POSTGRES_USER=myuser'
     ports:
       - '5436:5432'
+
+  # Step 8 (SB6 §10): the whole LGTM stack in one image. Bundles an OpenTelemetry
+  # Collector (OTLP in on 4317/gRPC and 4318/HTTP) wired to Mimir (metrics),
+  # Tempo (traces), Loki (logs) and Grafana (UI on 3000, login admin/admin).
+  # Spring Boot 4's Docker Compose support recognizes the grafana/otel-lgtm image
+  # and auto-wires the app's OTLP metrics/traces/logs endpoints to this service.
+  lgtm:
+    image: 'grafana/otel-lgtm:latest'
+    ports:
+      - '3000:3000'   # Grafana UI
+      - '4317:4317'   # OTLP gRPC
+      - '4318:4318'   # OTLP HTTP

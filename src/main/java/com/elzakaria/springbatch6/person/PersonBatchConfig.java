@@ -4,8 +4,13 @@ import java.util.Set;
 
 import javax.sql.DataSource;
 
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender;
+
 import org.springframework.batch.core.configuration.JobRegistry;
+import org.springframework.batch.core.configuration.annotation.BatchObservabilityBeanPostProcessor;
 import org.springframework.batch.core.configuration.annotation.StepScope;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.batch.core.configuration.support.MapJobRegistry;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.builder.JobBuilder;
@@ -193,5 +198,37 @@ public class PersonBatchConfig {
                                                          JobRepository jobRepository,
                                                          JobRegistry jobRegistry) {
         return new CommandLineJobOperator(jobOperator, jobRepository, jobRegistry);
+    }
+
+    /**
+     * Step 8 (SB6 §10): the bridge that makes batch observability actually fire.
+     *
+     * <p>This is the one bean {@code @EnableBatchProcessing} would normally register
+     * for us. Because this app uses Boot's auto-config instead, we add it by hand: it
+     * grabs the application's {@code ObservationRegistry} and injects it into every
+     * {@code Job}/{@code Step} artifact. Without it, batch falls back to
+     * {@code ObservationRegistry.NOOP} and the {@code spring.batch.*} timers and the
+     * job/step/item spans are silently never recorded.
+     *
+     * <p>Declared {@code static} so the {@code BeanPostProcessor} is instantiated early,
+     * before the batch beans it must post-process — the standard requirement for any
+     * {@code @Bean}-defined {@code BeanPostProcessor}.
+     */
+    @Bean
+    static BatchObservabilityBeanPostProcessor batchObservabilityBeanPostProcessor() {
+        return new BatchObservabilityBeanPostProcessor();
+    }
+
+    /**
+     * Step 8 (SB6 §10): finishes the LOGS -> Loki path. Boot auto-configures the
+     * OpenTelemetry log <em>export</em> pipeline and we attach the Logback
+     * {@link OpenTelemetryAppender} to the root logger in {@code logback-spring.xml},
+     * but the appender is created during early Logback init with no SDK. This wires the
+     * auto-configured {@link OpenTelemetry} instance into it once the context is ready,
+     * so log records flow out over OTLP (carrying the active trace/span id).
+     */
+    @Bean
+    InitializingBean openTelemetryAppenderInitializer(OpenTelemetry openTelemetry) {
+        return () -> OpenTelemetryAppender.install(openTelemetry);
     }
 }
