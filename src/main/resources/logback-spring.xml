@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Step 8 (SB6 §10): LOGS -> Loki.
+
+  Spring Boot's OpenTelemetryLoggingAutoConfiguration builds the *export* pipeline
+  (SdkLoggerProvider + BatchLogRecordProcessor + OTLP exporter), but it does NOT
+  attach the OpenTelemetry Logback appender to a logger - that part is on us. Here we
+  keep Boot's normal console logging and add the OpenTelemetryAppender to the root
+  logger, so every log event is also emitted as an OTLP log record. The appender is
+  handed the OpenTelemetry SDK at startup by the openTelemetryAppenderInitializer bean
+  (see PersonBatchConfig); log events carry the active trace_id/span_id, so a Tempo
+  span links straight to its Loki logs.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <appender name="OpenTelemetry"
+              class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+        <captureExperimentalAttributes>true</captureExperimentalAttributes>
+        <captureKeyValuePairAttributes>true</captureKeyValuePairAttributes>
+        <captureMdcAttributes>*</captureMdcAttributes>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="OpenTelemetry"/>
+    </root>
+</configuration>
